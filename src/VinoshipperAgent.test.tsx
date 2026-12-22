@@ -39,7 +39,10 @@ describe('VinoshipperAgent', () => {
     await waitFor(() => expect(screen.queryByText('Save & Connect')).not.toBeInTheDocument());
   });
 
-  it('should not keep the previous CSV loaded when a new one is rejected', async () => {
+  it.each([
+    ['rejected', async () => 'sku,quantity\nA1,N/A'],
+    ['unreadable', () => Promise.reject(new Error('NotReadableError'))],
+  ])('should not keep the previous CSV loaded when a new one is %s', async (_, readText) => {
     vi.mocked(keyringService.getCredential).mockResolvedValue(
       JSON.stringify([
         { id: '1', name: 'Test Winery', apiKey: 'key:secret', fulfillment: 'Hydra (NY)' },
@@ -55,7 +58,9 @@ describe('VinoshipperAgent', () => {
     await screen.findByText(/CSV uploaded: 1 items/);
     expect(screen.getByRole('button', { name: /Sync All/ })).toBeEnabled();
 
-    await userEvent.upload(input, csvFile('bad.csv', 'sku,quantity\nA1,N/A'));
+    const badFile = csvFile('bad.csv', '');
+    badFile.text = readText;
+    await userEvent.upload(input, badFile);
     await screen.findByText(/CSV upload failed/);
     expect(screen.queryByText(/bad\.csv/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sync All/ })).toBeDisabled();

@@ -17,6 +17,7 @@ const parseRows = (text: string): string[][] => {
   let row: string[] = [];
   let value = '';
   let inQuotes = false;
+  let quoteClosed = false;
 
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
@@ -29,16 +30,26 @@ const parseRows = (text: string): string[][] => {
         i++;
       } else {
         inQuotes = false;
+        quoteClosed = true;
       }
-    } else if (char === '"' && !value.trim()) {
-      inQuotes = true;
     } else if (char === ',') {
       row.push(value.trim());
       value = '';
+      quoteClosed = false;
     } else if (char === '\n') {
       rows.push([...row, value.trim()]);
       row = [];
       value = '';
+      quoteClosed = false;
+    } else if (quoteClosed) {
+      // Text here means this quote was closed by one that opens a later value
+      if (char.trim()) {
+        throw new CSVParseError(
+          `Row ${rows.length + 1} has a quote that is never closed, or text after a closing quote`
+        );
+      }
+    } else if (char === '"' && !value.trim()) {
+      inQuotes = true;
     } else {
       value += char;
     }

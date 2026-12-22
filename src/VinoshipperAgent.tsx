@@ -155,10 +155,9 @@ const VinoshipperAgent: React.FC = () => {
     if (!file || !selectedClient) return;
 
     setCsvFileName(file.name);
-    const text = await file.text();
 
     try {
-      const parsed = parseCSV(text);
+      const parsed = parseCSV(await file.text());
       setCsvInventory(parsed);
       addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
     } catch (error) {

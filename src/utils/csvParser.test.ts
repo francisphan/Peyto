@@ -43,6 +43,24 @@ describe('parseCSV', () => {
     it('should reject a quote that is never closed', () => {
       expectParseError(`${HEADER}\nA1,Malbec,24\nA2,"Rose,3\nA3,Syrah,5`, /Row 3.*quote/);
     });
+
+    it.each([
+      ['quoted', 'A4,"Malbec",7'],
+      ['also never closed', 'A4,"Malbec,7'],
+    ])('should reject an unclosed quote when a later value is %s', (_, lastRow) => {
+      expectParseError(`${HEADER}\nA2,"Rose,3\nA3,Syrah,5\n${lastRow}`, /Row 2.*quote/);
+    });
+
+    it.each(['"24"5', '"24" 5', '"2" "4"'])('should reject text after a closing quote: %s', quantity => {
+      expectParseError(`${HEADER}\nA1,Malbec,24\nA2,Rose,${quantity}`, /Row 3.*quote/);
+    });
+
+    it('should allow spaces and CRLF after a closing quote', () => {
+      expect(parseCSV(`${HEADER}\r\n"A1" ,"Malbec"\t,"24" \r\n"A2","","3"\r\n`)).toEqual([
+        { sku: 'A1', name: 'Malbec', quantity: 24 },
+        { sku: 'A2', name: '', quantity: 3 },
+      ]);
+    });
   });
 
   describe('invalid quantities', () => {
