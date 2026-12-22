@@ -114,20 +114,16 @@ export class VinoshipperClient {
   }
 
   /**
-   * Determines if an error is retryable
+   * Determines if a failed request can be sent again
    */
-  private isRetryableError(error: VinoshipperApiError): boolean {
-    // Network errors are retryable
-    if (error.statusCode === 0) {
-      return true;
+  private isRetryableError(error: VinoshipperApiError, method?: string): boolean {
+    // A failed POST may still have been processed, so sending it again could
+    // create a duplicate. Only 429 says it was not.
+    if (method === 'POST' && error.statusCode !== 429) {
+      return false;
     }
 
-    // Check if status code is in the retryable list
-    if (error.statusCode && this.retryConfig.retryableStatusCodes.includes(error.statusCode)) {
-      return true;
-    }
-
-    return false;
+    return error.isRetryable;
   }
 
   /**
@@ -200,8 +196,14 @@ export class VinoshipperClient {
       }
 
       // Parse successful response
-      const data = await response.json();
-      return data as T;
+      const text = await response.text();
+
+      // A write may be acknowledged with an empty body
+      if (!text && options.method !== 'GET') {
+        return undefined as T;
+      }
+
+      return JSON.parse(text) as T;
 
     } catch (error) {
       // Re-throw VinoshipperApiError as-is
@@ -209,8 +211,8 @@ export class VinoshipperClient {
         throw error;
       }
 
-      // Handle network errors and other exceptions
-      if (error instanceof TypeError && error.message.includes('fetch')) {
+      // Handle network errors (fetch rejects with a TypeError; its message varies by webview)
+      if (error instanceof TypeError) {
         throw new VinoshipperApiError(
           'Network error: Unable to reach Vinoshipper API. Please check your connection.',
           0,
@@ -249,7 +251,7 @@ export class VinoshipperClient {
         lastError = error;
 
         // Don't retry if it's the last attempt or error is not retryable
-        if (attempt === this.retryConfig.maxRetries || !this.isRetryableError(error)) {
+        if (attempt === this.retryConfig.maxRetries || !this.isRetryableError(error, options.method)) {
           throw error;
         }
 

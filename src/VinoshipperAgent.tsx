@@ -133,6 +133,7 @@ const VinoshipperAgent: React.FC = () => {
 
     try {
       await saveClients(clients);
+      setIsConfigured(true);
       setShowSettings(false);
       addSyncLog(`Configuration saved! Managing ${clients.length} client(s)`, 'success');
 

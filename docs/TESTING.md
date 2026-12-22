@@ -7,8 +7,12 @@ Test coverage for the Peyto application, including frontend (TypeScript/React) a
 ## Test Statistics
 
 ### Frontend Tests (Vitest)
-- **24 tests** in 2 test suites
-- Test files: `src/hooks/useClients.test.ts`, `src/VinoshipperAgent.test.tsx`
+- **64 tests** in 4 test suites
+- Test files:
+  - `src/hooks/useClients.test.ts`
+  - `src/utils/csvParser.test.ts`
+  - `src/client/VinoshipperClient.test.ts`
+  - `src/VinoshipperAgent.test.tsx`
 
 ### Backend Tests (Rust)
 - **5 tests** for credential handling
@@ -129,8 +133,6 @@ The following modules currently lack dedicated test files:
 - `inventoryCache` service (localStorage cache read/write)
 - `keyringService` (OS keyring bridge, migration)
 - `syncService` (full sync, partial sync)
-- `VinoshipperClient` (API calls, retry logic, normalization)
-- `csvParser` (CSV parsing, header detection)
 
 ## Mocking Strategy
 
