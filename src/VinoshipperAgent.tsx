@@ -107,6 +107,7 @@ const VinoshipperAgent: React.FC = () => {
 
     try {
       await saveClients(clients);
+      setIsConfigured(true);
       setShowSettings(false);
       addSyncLog(`Configuration saved! Managing ${clients.length} client(s)`, 'success');
 
@@ -162,6 +163,7 @@ const VinoshipperAgent: React.FC = () => {
       addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
     } catch (error) {
       const errorMsg = error instanceof CSVParseError ? error.message : String(error);
+      clearCsvInventory();
       addSyncLog(`CSV upload failed: ${errorMsg}`, 'error');
     }
 

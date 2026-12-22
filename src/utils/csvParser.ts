@@ -8,14 +8,58 @@ export class CSVParseError extends Error {
   }
 }
 
-export const parseCSV = (text: string): CSVItem[] => {
-  const lines = text.trim().split('\n');
+/**
+ * Splits CSV text into rows of trimmed values. Quoted values may contain
+ * commas, line breaks and doubled quotes.
+ */
+const parseRows = (text: string): string[][] => {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = '';
+  let inQuotes = false;
 
-  if (lines.length < 2) {
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+
+    if (inQuotes) {
+      if (char !== '"') {
+        value += char;
+      } else if (text[i + 1] === '"') {
+        value += '"';
+        i++;
+      } else {
+        inQuotes = false;
+      }
+    } else if (char === '"' && !value.trim()) {
+      inQuotes = true;
+    } else if (char === ',') {
+      row.push(value.trim());
+      value = '';
+    } else if (char === '\n') {
+      rows.push([...row, value.trim()]);
+      row = [];
+      value = '';
+    } else {
+      value += char;
+    }
+  }
+
+  if (inQuotes) {
+    throw new CSVParseError(`Row ${rows.length + 1} has a quote that is never closed`);
+  }
+
+  rows.push([...row, value.trim()]);
+  return rows;
+};
+
+export const parseCSV = (text: string): CSVItem[] => {
+  const rows = parseRows(text.trim());
+
+  if (rows.length < 2) {
     throw new CSVParseError('CSV must have at least a header row and one data row');
   }
 
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  const headers = rows[0].map(h => h.toLowerCase());
 
   const skuIndex = headers.findIndex(h => CSV_HEADERS.sku.includes(h as any));
   const nameIndex = headers.findIndex(h => CSV_HEADERS.name.includes(h as any));
@@ -30,19 +74,33 @@ export const parseCSV = (text: string): CSVItem[] => {
   }
 
   const items: CSVItem[] = [];
+  const seenSkus = new Set<string>();
 
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const values = line.split(',').map(v => v.trim());
+  for (let i = 1; i < rows.length; i++) {
+    const values = rows[i];
     const sku = values[skuIndex];
-    const name = nameIndex !== -1 ? values[nameIndex] : sku;
-    const quantity = parseInt(values[quantityIndex]) || 0;
+    if (!sku) continue;
 
-    if (sku) {
-      items.push({ sku, name, quantity });
+    const name = nameIndex !== -1 ? values[nameIndex] : sku;
+    const quantity = values[quantityIndex] ?? '';
+
+    // An unquoted comma shifts later values into the wrong columns
+    if (values.slice(headers.length).some(v => v)) {
+      throw new CSVParseError(`Row ${i + 1} (${sku}) has more columns than the header row`);
     }
+
+    if (!/^\d+$/.test(quantity)) {
+      throw new CSVParseError(
+        `Row ${i + 1} (${sku}) has an invalid quantity "${quantity}": use a whole number such as 1200`
+      );
+    }
+
+    if (seenSkus.has(sku)) {
+      throw new CSVParseError(`Row ${i + 1}: SKU ${sku} is listed more than once`);
+    }
+
+    seenSkus.add(sku);
+    items.push({ sku, name, quantity: Number(quantity) });
   }
 
   return items;
