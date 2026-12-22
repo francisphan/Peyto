@@ -64,9 +64,9 @@ describe('VinoshipperAgent', () => {
     await screen.findByText(/Managing 2 client account/);
   };
 
-  const upload = (name: string, text: string) => {
+  const upload = (name: string, text: string, readText = async () => text) => {
     // jsdom's File has no text()
-    const file = Object.assign(new File([text], name), { text: async () => text });
+    const file = Object.assign(new File([text], name), { text: readText });
     const input = screen
       .getByText('Upload CSV Inventory')
       .parentElement!.querySelector('input[type="file"]')!;
@@ -93,6 +93,21 @@ describe('VinoshipperAgent', () => {
       'A PUT /products/X {"quantity":5}',
       'A POST /products {"sku":"Y","name":"Y","quantity":2}',
     ]);
+  });
+
+  it('leaves the settings screen after first-time setup and loads the inventory', async () => {
+    vi.spyOn(keyringService, 'getCredential').mockResolvedValue(null);
+    render(<VinoshipperAgent />);
+
+    click('Manage Clients');
+    fireEvent.change(screen.getByPlaceholderText(/Client Name/), { target: { value: 'Winery A' } });
+    fireEvent.change(screen.getByPlaceholderText(/API Key/), { target: { value: 'key-A' } });
+    click('Add Client');
+    await screen.findByText('Winery A');
+    click('Save & Connect');
+
+    await screen.findByText('1 products in Vinoshipper');
+    expect(screen.queryByText('Save & Connect')).not.toBeInTheDocument();
   });
 
   it('unloads the CSV when the client it was loaded for is removed', async () => {
@@ -215,13 +230,16 @@ describe('VinoshipperAgent', () => {
     expect(settingsButton()).toBeEnabled();
   });
 
-  it('unloads the previous CSV when a new one is rejected', async () => {
+  it.each([
+    ['rejected', async () => 'sku;quantity\nX;9'],
+    ['unreadable', () => Promise.reject(new Error('NotReadableError'))],
+  ])('unloads the previous CSV when a new one is %s', async (_, readText) => {
     await renderApp();
     await screen.findByText('1 products in Vinoshipper');
     upload('old.csv', 'sku,quantity\nX,5');
     await screen.findByText('Loaded: old.csv');
 
-    upload('new.csv', 'sku;quantity\nX;9');
+    upload('new.csv', '', readText);
     await screen.findByText(/CSV upload failed/);
 
     expect(screen.queryByText(/Loaded:/)).not.toBeInTheDocument();

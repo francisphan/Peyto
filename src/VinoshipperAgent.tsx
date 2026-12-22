@@ -132,6 +132,7 @@ const VinoshipperAgent: React.FC = () => {
 
     try {
       await saveClients(clients);
+      setIsConfigured(true);
       setShowSettings(false);
       addSyncLog(`Configuration saved! Managing ${clients.length} client(s)`, 'success');
 
@@ -183,10 +184,8 @@ const VinoshipperAgent: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file || !selectedClient) return;
 
-    const text = await file.text();
-
     try {
-      const parsed = parseCSV(text);
+      const parsed = parseCSV(await file.text());
       setCsvInventory(parsed);
       setCsvFileName(file.name);
       addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
