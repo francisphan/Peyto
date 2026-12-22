@@ -7,7 +7,7 @@ Test coverage for the Peyto application, including frontend (TypeScript/React) a
 ## Test Statistics
 
 ### Frontend Tests (Vitest)
-- **64 tests** in 4 test suites
+- **65 tests** in 4 test suites
 - Test files:
   - `src/hooks/useClients.test.ts`
   - `src/utils/csvParser.test.ts`
