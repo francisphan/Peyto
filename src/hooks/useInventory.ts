@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { InventoryItem, CSVItem } from '../types';
 import { VinoshipperClient, VinoshipperApiError } from '../client/VinoshipperClient';
 import { getInventoryCache, setInventoryCache } from '../services/inventoryCache';
@@ -9,16 +9,37 @@ export const useInventory = () => {
   const [csvFileName, setCsvFileName] = useState('');
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
 
-  const loadInventory = useCallback(async (clientId: string, apiKey: string): Promise<{ success: boolean; count: number; fromCache?: boolean; error?: string }> => {
+  // True only when `inventory` came from Vinoshipper, not from the cache or a failed load
+  const [isInventoryLive, setIsInventoryLive] = useState(false);
+  const latestLoad = useRef(0);
+
+  const clearInventory = useCallback(() => {
+    latestLoad.current++; // any load still in flight is now out of date
+    setInventory([]);
+    setLastFetched(null);
+    setIsInventoryLive(false);
+  }, []);
+
+  const loadInventory = useCallback(async (clientId: string, apiKey: string): Promise<{ success: boolean; count: number; fromCache?: boolean; superseded?: boolean; error?: string }> => {
+    clearInventory();
+    const thisLoad = latestLoad.current;
+
     try {
       const client = new VinoshipperClient(apiKey);
       const data = await client.getInventory();
+      setInventoryCache(clientId, data);
+      if (thisLoad !== latestLoad.current) {
+        return { success: false, count: 0, superseded: true };
+      }
       setInventory(data);
       setLastFetched(new Date());
-      setInventoryCache(clientId, data);
+      setIsInventoryLive(true);
       return { success: true, count: data.length };
     } catch (error) {
       console.error('Failed to load inventory:', error);
+      if (thisLoad !== latestLoad.current) {
+        return { success: false, count: 0, superseded: true };
+      }
 
       let errorMessage = 'Unknown error';
       if (error instanceof VinoshipperApiError) {
@@ -34,11 +55,9 @@ export const useInventory = () => {
       }
 
       // No cache available
-      setInventory([]);
-      setLastFetched(null);
       return { success: false, count: 0, error: errorMessage };
     }
-  }, []);
+  }, [clearInventory]);
 
   const updateInventoryItem = useCallback((sku: string, quantity: number) => {
     setInventory(prev => {
@@ -69,7 +88,9 @@ export const useInventory = () => {
     csvFileName,
     setCsvFileName,
     lastFetched,
+    isInventoryLive,
     loadInventory,
+    clearInventory,
     updateInventoryItem,
     clearCsvInventory,
   };
