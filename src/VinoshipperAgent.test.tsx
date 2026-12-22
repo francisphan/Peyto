@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import VinoshipperAgent from './VinoshipperAgent';
 import * as keyringService from './services/keyringService';
 import { setInventoryCache, getInventoryCache } from './services/inventoryCache';
@@ -121,6 +121,59 @@ describe('VinoshipperAgent', () => {
     click('Cancel');
 
     await screen.findByText('1 products in Vinoshipper');
+    expect(screen.queryByText(/a\.csv/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sync All/ })).toBeDisabled();
+  });
+
+  it('does not report success when items failed', async () => {
+    await renderApp();
+    await screen.findByText('1 products in Vinoshipper');
+    upload('a.csv', 'sku,quantity\nX,5\nY,2\nZ,3');
+    await screen.findByText('Loaded: a.csv');
+    onWrite = () => (writes.length === 2 ? json({}) : json({ message: 'Key revoked' }, 401));
+
+    click(/Sync All/);
+    expect(
+      await screen.findByText('Sync finished for Winery A: 2 of 3 items failed')
+    ).toHaveClass('text-red-700');
+    await waitFor(() => expect(screen.getByRole('button', { name: /Sync All/ })).toBeEnabled());
+    expect(screen.queryByText(/completed/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['is read', (finish: () => void) => finish()],
+    ['cannot be read', (_: () => void, fail: () => void) => fail()],
+  ])('ignores a CSV chosen for the previous client that %s after switching', async (_, settle) => {
+    let finish!: () => void;
+    let fail!: () => void;
+    const reading = new Promise<string>((resolve, reject) => {
+      finish = () => resolve('sku,quantity\nX,5');
+      fail = () => reject(new Error('NotReadableError'));
+    });
+    await renderApp();
+    upload('a.csv', '', () => reading);
+    click('Winery B');
+    await screen.findByText('1 products in Vinoshipper');
+    upload('b.csv', 'sku,quantity\nX,7');
+    await screen.findByText('Loaded: b.csv');
+
+    await act(async () => settle(finish, fail));
+
+    expect(screen.getByText('Loaded: b.csv')).toBeInTheDocument();
+    expect(screen.queryByText(/CSV upload failed/)).not.toBeInTheDocument();
+    click(/Sync All/);
+    await screen.findByText('Full sync completed successfully');
+    expect(writes).toEqual(['B PUT /products/X {"quantity":7}']);
+  });
+
+  it('leaves the new client without a CSV when it has chosen none', async () => {
+    let finish!: (text: string) => void;
+    await renderApp();
+    upload('a.csv', '', () => new Promise<string>(resolve => (finish = resolve)));
+    click('Winery B');
+
+    await act(async () => finish('sku,quantity\nX,5'));
+
     expect(screen.queryByText(/a\.csv/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sync All/ })).toBeDisabled();
   });

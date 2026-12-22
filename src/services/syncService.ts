@@ -9,14 +9,16 @@ export interface SyncCallbacks {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Returns the number of items that failed; each failure is logged, not thrown */
 export const performFullSync = async (
   client: Client,
   csvInventory: CSVItem[],
   inventory: InventoryItem[],
   callbacks: SyncCallbacks
-): Promise<void> => {
+): Promise<number> => {
   const vinoClient = new VinoshipperClient(client.apiKey);
   callbacks.onLog(`Starting full sync for ${client.name}: ${csvInventory.length} items`, 'info');
+  let failed = 0;
 
   for (const csvItem of csvInventory) {
     await delay(SYNC_DELAY_MS);
@@ -46,6 +48,7 @@ export const performFullSync = async (
 
       callbacks.onInventoryUpdate(csvItem.sku, csvItem.quantity);
     } catch (error) {
+      failed++;
       const errorMsg =
         error instanceof VinoshipperApiError
           ? error.message
@@ -56,10 +59,19 @@ export const performFullSync = async (
     }
   }
 
-  callbacks.onLog(
-    `✓ Sync completed for ${client.name}: ${csvInventory.length} items processed`,
-    'success'
-  );
+  if (failed > 0) {
+    callbacks.onLog(
+      `Sync finished for ${client.name}: ${failed} of ${csvInventory.length} items failed`,
+      'error'
+    );
+  } else {
+    callbacks.onLog(
+      `✓ Sync completed for ${client.name}: ${csvInventory.length} items processed`,
+      'success'
+    );
+  }
+
+  return failed;
 };
 
 export const performPartialSync = async (
