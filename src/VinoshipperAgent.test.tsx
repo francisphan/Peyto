@@ -250,6 +250,32 @@ describe('VinoshipperAgent', () => {
     expect(writes).toEqual(['B PUT /products/X {"quantity":5}']);
   });
 
+  it('keeps the inventory of the client switched to while the settings were still being saved', async () => {
+    let finishSave!: () => void;
+    inventoryOf.B = () => products(['X', 5], ['B-only', 1]);
+    await renderApp();
+    await screen.findByText('1 products in Vinoshipper');
+
+    vi.spyOn(keyringService, 'saveCredential').mockReturnValue(
+      new Promise(resolve => (finishSave = resolve))
+    );
+    fireEvent.click(settingsButton());
+    click('Save & Connect');
+    click('Cancel');
+    click('Winery B');
+    await screen.findByText('2 products in Vinoshipper');
+
+    await act(async () => finishSave());
+    await screen.findByText(/Configuration saved/);
+
+    expect(screen.getByText('2 products in Vinoshipper')).toBeInTheDocument();
+    upload('b.csv', 'sku,quantity\nX,100');
+    await screen.findByText('Loaded: b.csv');
+    click(/Sync All/);
+    await screen.findByText('Full sync completed successfully');
+    expect(writes).toEqual(['B PUT /products/X {"quantity":100}']);
+  });
+
   it('does not show or sync against the previous client while the next one loads', async () => {
     inventoryOf.B = () => new Promise(() => {});
     await renderApp();

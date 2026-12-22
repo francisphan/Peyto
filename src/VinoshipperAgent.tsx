@@ -131,15 +131,16 @@ const VinoshipperAgent: React.FC = () => {
       return;
     }
 
+    // Start before the save: the user can cancel and switch client while it runs
+    if (selectedClient) {
+      refreshInventory(selectedClient);
+    }
+
     try {
       await saveClients(clients);
       setIsConfigured(true);
       setShowSettings(false);
       addSyncLog(`Configuration saved! Managing ${clients.length} client(s)`, 'success');
-
-      if (selectedClient) {
-        refreshInventory(selectedClient);
-      }
     } catch (error) {
       console.error('Failed to save configuration:', error);
       alert('Failed to save configuration. Please try again.');
