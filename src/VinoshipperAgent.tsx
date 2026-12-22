@@ -49,12 +49,37 @@ const VinoshipperAgent: React.FC = () => {
     csvFileName,
     setCsvFileName,
     lastFetched,
+    isInventoryLive,
     loadInventory,
+    clearInventory,
     updateInventoryItem,
     clearCsvInventory,
   } = useInventory();
 
   const { syncLogs, addSyncLog } = useSyncLogs();
+
+  const refreshInventory = async (client: Client) => {
+    const result = await loadInventory(client.id, client.apiKey);
+    if (result.success || result.superseded) return;
+
+    addSyncLog(
+      `Failed to load inventory for ${client.name}: ${result.error}` +
+        (result.fromCache ? ' (showing cached inventory)' : ''),
+      'error'
+    );
+  };
+
+  // Without live inventory, a sync would create products that already exist or skip ones that differ
+  const requireLiveInventory = (client: Client, action: string): boolean => {
+    if (!isInventoryLive) {
+      addSyncLog(
+        `Cannot ${action}: inventory for ${client.name} is not loaded from Vinoshipper. ` +
+          'If loading failed, open Settings and click Save & Connect to try again.',
+        'error'
+      );
+    }
+    return isInventoryLive;
+  };
 
   // Initialize on mount
   useEffect(() => {
@@ -75,7 +100,7 @@ const VinoshipperAgent: React.FC = () => {
       if (savedClients.length > 0) {
         setIsConfigured(true);
         addSyncLog(`Managing ${savedClients.length} client account(s). Active: ${savedClients[0].name}`, 'info');
-        loadInventory(savedClients[0].id, savedClients[0].apiKey);
+        refreshInventory(savedClients[0]);
       }
     };
 
@@ -111,7 +136,7 @@ const VinoshipperAgent: React.FC = () => {
       addSyncLog(`Configuration saved! Managing ${clients.length} client(s)`, 'success');
 
       if (selectedClient) {
-        loadInventory(selectedClient.id, selectedClient.apiKey);
+        refreshInventory(selectedClient);
       }
     } catch (error) {
       console.error('Failed to save configuration:', error);
@@ -133,8 +158,13 @@ const VinoshipperAgent: React.FC = () => {
     try {
       const updatedClients = await removeClient(clientId);
 
-      if (selectedClient?.id === clientId && updatedClients.length > 0) {
-        loadInventory(updatedClients[0].id, updatedClients[0].apiKey);
+      if (selectedClient?.id === clientId) {
+        clearCsvInventory();
+        if (updatedClients.length > 0) {
+          refreshInventory(updatedClients[0]);
+        } else {
+          clearInventory();
+        }
       }
     } catch (error) {
       console.error('Failed to remove client:', error);
@@ -145,7 +175,7 @@ const VinoshipperAgent: React.FC = () => {
   const handleSwitchClient = (client: Client) => {
     switchClient(client);
     addSyncLog(`Switched to client: ${client.name}`, 'info');
-    loadInventory(client.id, client.apiKey);
+    refreshInventory(client);
     clearCsvInventory();
   };
 
@@ -153,14 +183,15 @@ const VinoshipperAgent: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file || !selectedClient) return;
 
-    setCsvFileName(file.name);
     const text = await file.text();
 
     try {
       const parsed = parseCSV(text);
       setCsvInventory(parsed);
+      setCsvFileName(file.name);
       addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
     } catch (error) {
+      clearCsvInventory();
       const errorMsg = error instanceof CSVParseError ? error.message : String(error);
       addSyncLog(`CSV upload failed: ${errorMsg}`, 'error');
     }
@@ -173,6 +204,7 @@ const VinoshipperAgent: React.FC = () => {
 
   const handleSyncAll = async () => {
     if (!csvInventory || !selectedClient || isProcessing) return;
+    if (!requireLiveInventory(selectedClient, 'sync')) return;
 
     setIsProcessing(true);
     addSyncLog('Starting full sync...', 'info');
@@ -193,6 +225,7 @@ const VinoshipperAgent: React.FC = () => {
 
   const handleCompare = () => {
     if (!csvInventory || !selectedClient) return;
+    if (!requireLiveInventory(selectedClient, 'compare')) return;
 
     addSyncLog('Comparing CSV with Vinoshipper inventory...', 'info');
 
@@ -267,6 +300,7 @@ const VinoshipperAgent: React.FC = () => {
               clearCsvInventory();
               addSyncLog('CSV cleared', 'info');
             }}
+            isProcessing={isProcessing}
             fileInputRef={fileInputRef}
           />
 

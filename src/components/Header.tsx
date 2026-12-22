@@ -11,6 +11,7 @@ interface HeaderProps {
   csvFileName: string;
   csvItemCount: number;
   onClearCsv: () => void;
+  isProcessing: boolean;
   fileInputRef: React.RefObject<HTMLInputElement>;
 }
 
@@ -23,6 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
   csvFileName,
   csvItemCount,
   onClearCsv,
+  isProcessing,
   fileInputRef,
 }) => {
   return (
@@ -48,7 +50,8 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
           <button
             onClick={onSettings}
-            className="p-2 hover:bg-white/20 rounded-lg transition"
+            disabled={isProcessing}
+            className="p-2 hover:bg-white/20 rounded-lg transition disabled:opacity-50"
           >
             <Settings className="w-6 h-6" />
           </button>
@@ -61,7 +64,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             key={client.id}
             onClick={() => onClientSwitch(client)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg whitespace-nowrap transition ${
+            disabled={isProcessing}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg whitespace-nowrap transition disabled:opacity-50 ${
               selectedClient?.id === client.id
                 ? 'bg-white text-purple-600 font-semibold'
                 : 'bg-white/20 hover:bg-white/30'

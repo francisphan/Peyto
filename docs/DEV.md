@@ -48,7 +48,7 @@ Demo mode is great for:
 - Development and debugging
 
 **Limitations in Demo Mode:**
-- API calls fail gracefully (inventory will be empty or served from cache)
+- API calls fail gracefully (inventory will be empty or served from cache, and Sync/Compare are blocked until a live load succeeds)
 - Sync operations will not reach Vinoshipper
 
 ### Production Mode (Real API Keys)

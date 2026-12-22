@@ -313,7 +313,7 @@ export class VinoshipperClient {
 
       if (!data.products || !Array.isArray(data.products)) {
         console.warn('Vinoshipper API returned unexpected format:', data);
-        return [];
+        throw new VinoshipperApiError('Vinoshipper API returned an unexpected format');
       }
 
       return data.products.map(item => this.normalizeProduct(item));
