@@ -7,6 +7,8 @@ export const useInventory = () => {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [csvInventory, setCsvInventory] = useState<CSVItem[] | null>(null);
   const [csvFileName, setCsvFileName] = useState('');
+  // Goes up whenever a CSV is chosen or cleared, so a slower read can tell it is out of date
+  const latestCsv = useRef(0);
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
 
   // True only when `inventory` came from Vinoshipper, not from the cache or a failed load
@@ -76,6 +78,7 @@ export const useInventory = () => {
   }, []);
 
   const clearCsvInventory = useCallback(() => {
+    latestCsv.current++;
     setCsvInventory(null);
     setCsvFileName('');
   }, []);
@@ -87,6 +90,7 @@ export const useInventory = () => {
     setCsvInventory,
     csvFileName,
     setCsvFileName,
+    latestCsv,
     lastFetched,
     isInventoryLive,
     loadInventory,

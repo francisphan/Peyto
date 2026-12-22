@@ -48,6 +48,7 @@ const VinoshipperAgent: React.FC = () => {
     setCsvInventory,
     csvFileName,
     setCsvFileName,
+    latestCsv,
     lastFetched,
     isInventoryLive,
     loadInventory,
@@ -183,22 +184,24 @@ const VinoshipperAgent: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file || !selectedClient) return;
 
-    const text = await file.text();
-
-    try {
-      const parsed = parseCSV(text);
-      setCsvInventory(parsed);
-      setCsvFileName(file.name);
-      addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
-    } catch (error) {
-      clearCsvInventory();
-      const errorMsg = error instanceof CSVParseError ? error.message : String(error);
-      addSyncLog(`CSV upload failed: ${errorMsg}`, 'error');
-    }
+    const thisCsv = ++latestCsv.current;
 
     // Reset input
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+
+    try {
+      const parsed = parseCSV(await file.text());
+      if (thisCsv !== latestCsv.current) return;
+      setCsvInventory(parsed);
+      setCsvFileName(file.name);
+      addSyncLog(`CSV uploaded: ${parsed.length} items for ${selectedClient.name}`, 'success');
+    } catch (error) {
+      if (thisCsv !== latestCsv.current) return;
+      clearCsvInventory();
+      const errorMsg = error instanceof CSVParseError ? error.message : String(error);
+      addSyncLog(`CSV upload failed: ${errorMsg}`, 'error');
     }
   };
 
@@ -210,11 +213,13 @@ const VinoshipperAgent: React.FC = () => {
     addSyncLog('Starting full sync...', 'info');
 
     try {
-      await performFullSync(selectedClient, csvInventory, inventory, {
+      const failed = await performFullSync(selectedClient, csvInventory, inventory, {
         onLog: addSyncLog,
         onInventoryUpdate: updateInventoryItem,
       });
-      addSyncLog('Full sync completed successfully', 'success');
+      if (failed === 0) {
+        addSyncLog('Full sync completed successfully', 'success');
+      }
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : 'Unknown error';
       addSyncLog(`Sync failed: ${errorMsg}`, 'error');
